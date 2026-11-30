@@ -17,7 +17,7 @@ class PaymentSeeder extends Seeder
 
             [
                 'id'             => 1,
-                'payment_method' => 'ABA',
+                'payment_method' => 'qr',
                 'payment_status' => 'paid',
                 'total_amount'   => 25.00,
                 'paid_at'        => now(),
@@ -28,7 +28,7 @@ class PaymentSeeder extends Seeder
 
             [
                 'id'             => 2,
-                'payment_method' => 'Credit Card',
+                'payment_method' => 'qr',
                 'payment_status' => 'paid',
                 'total_amount'   => 32.50,
                 'paid_at'        => now(),
@@ -39,7 +39,7 @@ class PaymentSeeder extends Seeder
 
             [
                 'id'             => 3,
-                'payment_method' => 'Cash on Delivery',
+                'payment_method' => 'cod',
                 'payment_status' => 'pending',
                 'total_amount'   => 18.00,
                 'paid_at'        => null,
@@ -50,7 +50,7 @@ class PaymentSeeder extends Seeder
 
             [
                 'id'             => 4,
-                'payment_method' => 'ABA',
+                'payment_method' => 'qr',
                 'payment_status' => 'paid',
                 'total_amount'   => 45.00,
                 'paid_at'        => now(),
@@ -61,7 +61,7 @@ class PaymentSeeder extends Seeder
 
             [
                 'id'             => 5,
-                'payment_method' => 'Credit Card',
+                'payment_method' => 'qr',
                 'payment_status' => 'paid',
                 'total_amount'   => 27.50,
                 'paid_at'        => now(),
@@ -72,7 +72,7 @@ class PaymentSeeder extends Seeder
 
             [
                 'id'             => 6,
-                'payment_method' => 'Cash on Delivery',
+                'payment_method' => 'cod',
                 'payment_status' => 'pending',
                 'total_amount'   => 21.00,
                 'paid_at'        => null,
@@ -83,7 +83,7 @@ class PaymentSeeder extends Seeder
 
             [
                 'id'             => 7,
-                'payment_method' => 'ABA',
+                'payment_method' => 'qr',
                 'payment_status' => 'paid',
                 'total_amount'   => 38.00,
                 'paid_at'        => now(),
@@ -94,7 +94,7 @@ class PaymentSeeder extends Seeder
 
             [
                 'id'             => 8,
-                'payment_method' => 'Credit Card',
+                'payment_method' => 'qr',
                 'payment_status' => 'failed',
                 'total_amount'   => 50.00,
                 'paid_at'        => null,
@@ -105,7 +105,7 @@ class PaymentSeeder extends Seeder
 
             [
                 'id'             => 9,
-                'payment_method' => 'ABA',
+                'payment_method' => 'qr',
                 'payment_status' => 'paid',
                 'total_amount'   => 29.00,
                 'paid_at'        => now(),
@@ -116,7 +116,7 @@ class PaymentSeeder extends Seeder
 
             [
                 'id'             => 10,
-                'payment_method' => 'Cash on Delivery',
+                'payment_method' => 'cod',
                 'payment_status' => 'pending',
                 'total_amount'   => 15.00,
                 'paid_at'        => null,
