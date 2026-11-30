@@ -34,13 +34,18 @@ class User extends Authenticatable
             'password' => 'hashed',
         ];
     }
-    public function orders(){
-        return $this->hasmany(Order::class);
+    public function orders()
+    {
+        return $this->hasMany(Order::class);
     }
-    public function carts(){
-        return $this->belongsTo(Cart::class);
+
+    public function carts()
+    {
+        return $this->hasOne(Cart::class);
     }
-    public function addresses(){
+
+    public function addresses()
+    {
         return $this->hasMany(Address::class);
     }
 }

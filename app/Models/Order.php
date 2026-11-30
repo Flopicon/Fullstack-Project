@@ -6,23 +6,30 @@ use Illuminate\Database\Eloquent\Model;
 
 class Order extends Model
 {
-    protected $fillable=[
+    protected $fillable = [
         'id',
         'user_id',
         'address_id',
         'total_amount',
         'ordered_at',
     ];
-    public function payments(){
-        return $this->belongsTo(Payment::class);
+    public function payments()
+    {
+        return $this->hasOne(Payment::class);
     }
-    public function users(){
-        return $this->belongsTo(User::class);
+
+    public function users()
+    {
+        return $this->belongsTo(User::class, 'user_id');
     }
-    public function addresses(){
-        return $this->belongsTo(Address::class);
+
+    public function addresses()
+    {
+        return $this->belongsTo(Address::class, 'address_id');
     }
-    public function order_items(){
-        return $this->hasmany(OrderItem::class);
+
+    public function order_items()
+    {
+        return $this->hasMany(OrderItem::class);
     }
 }

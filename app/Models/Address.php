@@ -17,7 +17,8 @@ class Address extends Model
         'is_default',
         'user_id'
     ];
-    public function addresses(){
-        return $this->hasMany(Address::class);
+    public function user()
+    {
+        return $this->belongsTo(User::class);
     }
 }
