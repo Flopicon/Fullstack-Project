@@ -4,11 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Models\Order;
 use Illuminate\Http\Request;
+use App\Enums\OrderStatus;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rules\Enum;
 
 class OrderController extends Controller
 {
     // Get all orders
-   public function index(Request $request)
+    public function index(Request $request)
     {
         $search = $request->input('search');
         $userId = $request->input('user_id'); // Capture user_id filter
@@ -26,10 +29,10 @@ class OrderController extends Controller
 
         // Combine filters, relationship loading, sorting, and pagination
         $orders = Order::with(['users', 'order_items'])
-            ->when($search, function($query, $search) {
+            ->when($search, function ($query, $search) {
                 return $query->where('status', 'LIKE', "%{$search}%");
             })
-            ->when($userId, function($query, $userId) {
+            ->when($userId, function ($query, $userId) {
                 return $query->where('user_id', $userId);
             })
             ->orderBy($sortBy ?? 'id', $sortDir ?? 'desc')
@@ -43,10 +46,10 @@ class OrderController extends Controller
     {
         try {
             $order = Order::with([
-                'user',
-                'address',
-                'payment',
-                'orderItems'
+                'users',
+                'addresses',
+                'payments',
+                'order_items'
             ])->find($id);
 
             if (!$order) {
@@ -59,7 +62,6 @@ class OrderController extends Controller
                 'message' => 'Order retrieved successfully',
                 'data' => $order
             ], 200);
-
         } catch (\Exception $e) {
             return response()->json([
                 'message' => $e->getMessage()
@@ -77,7 +79,6 @@ class OrderController extends Controller
                 'message' => 'Order created successfully',
                 'data' => $order
             ], 201);
-
         } catch (\Exception $e) {
             return response()->json([
                 'message' => $e->getMessage()
@@ -88,8 +89,12 @@ class OrderController extends Controller
     // Update order
     public function update(Request $request, string $id)
     {
-        try {
-            $order = Order::find($id);
+        $validated = $request->validate([
+            'status' => ['required', new Enum(OrderStatus::class)],
+        ]);
+
+        return DB::transaction(function () use ($validated, $id) {
+            $order = Order::lockForUpdate()->find($id);
 
             if (!$order) {
                 return response()->json([
@@ -97,18 +102,35 @@ class OrderController extends Controller
                 ], 404);
             }
 
-            $order->update($request->all());
+            $newStatus = OrderStatus::from($validated['status']);
+
+            if ($order->status === $newStatus) {
+                return response()->json([
+                    'message' => 'Order status is unchanged',
+                    'data' => $order
+                ], 200);
+            }
+
+            if (!$order->status->canTransitionTo($newStatus)) {
+                return response()->json([
+                    'message' => 'Invalid order status transition',
+                    'current_status' => $order->status->value,
+                    'requested_status' => $newStatus->value,
+                    'allowed_transitions' => array_map(
+                        fn(OrderStatus $status) => $status->value,
+                        $order->status->allowedTransitions()
+                    ),
+                ], 409);
+            }
+
+            $order->status = $newStatus;
+            $order->save();
 
             return response()->json([
-                'message' => 'Order updated successfully',
+                'message' => 'Order status updated successfully',
                 'data' => $order
             ], 200);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'message' => $e->getMessage()
-            ], 500);
-        }
+        });
     }
 
     // Delete order
@@ -128,7 +150,6 @@ class OrderController extends Controller
             return response()->json([
                 'message' => 'Order deleted successfully'
             ], 200);
-
         } catch (\Exception $e) {
             return response()->json([
                 'message' => $e->getMessage()

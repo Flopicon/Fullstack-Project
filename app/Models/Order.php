@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\OrderStatus;
 use Illuminate\Database\Eloquent\Model;
 
 class Order extends Model
@@ -13,6 +14,15 @@ class Order extends Model
         'total_amount',
         'ordered_at',
     ];
+
+    protected $attributes = [
+        'status' => 'pending',
+    ];
+
+    protected $casts = [
+        'status' => OrderStatus::class,
+    ];
+
     public function payments()
     {
         return $this->hasOne(Payment::class);
