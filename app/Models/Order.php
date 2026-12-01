@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\OrderStatus;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Validation\ValidationException;
 
 class Order extends Model
 {
@@ -21,7 +22,33 @@ class Order extends Model
 
     protected $casts = [
         'status' => OrderStatus::class,
+        'delivery_address' => 'array',
     ];
+
+    public function captureDeliveryAddress(): void
+    {
+        $address = Address::query()
+            ->where('id', $this->address_id)
+            ->where('user_id', $this->user_id)
+            ->first();
+
+        if (!$address) {
+            throw ValidationException::withMessages([
+                'address_id' => [
+                    'The selected address does not belong to this user.'
+                ],
+            ]);
+        }
+
+        $this->delivery_address = $address->only([
+            'recipient_name',
+            'phone',
+            'address_line',
+            'city',
+            'province',
+            'postal_code',
+        ]);
+    }
 
     public function payments()
     {

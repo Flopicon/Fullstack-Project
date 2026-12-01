@@ -24,7 +24,7 @@ class AddressController extends Controller
                 'province'       => 'required|string|max:100',
                 'postal_code'    => 'required|string|max:20',
                 'is_default'     => 'boolean',
-                'user_id'        => 'required|exists:users,id',
+                'user_id' => 'required|integer|exists:users,id',
             ]);
 
             $address = Address::create($validate);
@@ -52,7 +52,7 @@ class AddressController extends Controller
             'province'       => 'sometimes|string|max:100',
             'postal_code'    => 'sometimes|string|max:20',
             'is_default'     => 'sometimes|boolean',
-            'user_id'        => 'sometimes|exists:users,id',
+            'user_id' => 'missing',
         ]);
 
         $address = Address::findOrFail($id);

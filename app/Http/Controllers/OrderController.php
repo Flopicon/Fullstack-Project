@@ -72,18 +72,24 @@ class OrderController extends Controller
     // Create order
     public function store(Request $request)
     {
-        try {
-            $order = Order::create($request->all());
+        $validated = $request->validate([
+            'user_id' => 'required|integer|exists:users,id',
+            'address_id' => 'required|integer|exists:addresses,id',
+            'total_amount' => 'required|numeric|min:0',
+        ]);
+
+        return DB::transaction(function () use ($validated) {
+            $order = new Order($validated);
+
+            $order->ordered_at = now();
+            $order->captureDeliveryAddress();
+            $order->save();
 
             return response()->json([
                 'message' => 'Order created successfully',
                 'data' => $order
             ], 201);
-        } catch (\Exception $e) {
-            return response()->json([
-                'message' => $e->getMessage()
-            ], 500);
-        }
+        });
     }
 
     // Update order
