@@ -23,10 +23,11 @@ class DatabaseSeeder extends Seeder
             OrderSeeder::class,
             CategorySeeder::class,
             ProductSeeder::class,
-            CartSeeder::class,     
-            CartItemSeeder::class, 
+            CartSeeder::class,
+            CartItemSeeder::class,
             OrderItemSeeder::class,
             PaymentSeeder::class,
+            SyncSequencesSeeder::class,
         ]);
     }
 }
