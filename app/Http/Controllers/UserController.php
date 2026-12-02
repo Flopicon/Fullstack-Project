@@ -50,7 +50,7 @@ class UserController extends Controller
                 'name'     => 'required|string|max:255',
                 'email'    => 'required|email|unique:users,email',
                 'password' => 'required|string|min:6',
-                'role'     => 'required|string|max:50',
+                'role' => 'required|string|in:admin,customer',
             ]);
 
             $user = User::create([
@@ -76,7 +76,7 @@ class UserController extends Controller
             'name'     => 'sometimes|string|max:255',
             'email'    => 'sometimes|email',
             'password' => 'sometimes|string|min:6',
-            'role'     => 'sometimes|string|max:50',
+            'role' => 'sometimes|required|string|in:admin,customer',
         ]);
 
         $user = User::findOrFail($id);

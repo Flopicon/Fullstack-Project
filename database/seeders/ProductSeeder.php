@@ -2,9 +2,12 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
 use App\Models\Product;
+use App\Models\Brand;
+use App\Models\SkinType;
+use App\Models\SkinConcern;
 
 class ProductSeeder extends Seeder
 {
@@ -23,7 +26,9 @@ class ProductSeeder extends Seeder
                     'price'         => 18.50,
                     'stock'         => 45,
                     'product_image' => 'skin1004.jpg',
-                    'skin_type'     => 'All Skin Type',
+                    'brand_slug' => 'skin1004',
+                    'skin_types' => ['normal', 'dry', 'oily', 'combination', 'sensitive'],
+                    'skin_concerns' => [],
                 ],
                 [
                     'id' => 2,
@@ -33,7 +38,9 @@ class ProductSeeder extends Seeder
                     'price'         => 20.00,
                     'stock'         => 30,
                     'product_image' => 'anua_toner.jpg',
-                    'skin_type'     => 'Sensitive Skin',
+                    'brand_slug' => 'anua',
+                    'skin_types' => ['sensitive'],
+                    'skin_concerns' => [],
                 ],
                 [
                     'id' => 3,
@@ -43,7 +50,9 @@ class ProductSeeder extends Seeder
                     'price'         => 21.00,
                     'stock'         => 50,
                     'product_image' => 'cosrx_snail.jpg',
-                    'skin_type'     => 'Dry Skin',
+                    'brand_slug' => 'cosrx',
+                    'skin_types' => ['dry'],
+                    'skin_concerns' => [],
                 ],
                 [
                     'id' => 4,
@@ -53,7 +62,9 @@ class ProductSeeder extends Seeder
                     'price'         => 18.00,
                     'stock'         => 25,
                     'product_image' => 'boj_sunscreen.jpg',
-                    'skin_type'     => 'Combination Skin',
+                    'brand_slug' => 'beauty-of-joseon',
+                    'skin_types' => ['combination'],
+                    'skin_concerns' => [],
                 ],
                 [
                     'id' => 5,
@@ -63,7 +74,9 @@ class ProductSeeder extends Seeder
                     'price'         => 24.00,
                     'stock'         => 40,
                     'product_image' => 'laneige_mask.jpg',
-                    'skin_type'     => 'All Skin Type',
+                    'brand_slug' => 'laneige',
+                    'skin_types' => ['normal', 'dry', 'oily', 'combination', 'sensitive'],
+                    'skin_concerns' => [],
                 ],
                 [
                     'id' => 6,
@@ -73,7 +86,9 @@ class ProductSeeder extends Seeder
                     'price'         => 22.00,
                     'stock'         => 35,
                     'product_image' => 'isntree_sun.jpg',
-                    'skin_type'     => 'Dry Skin',
+                    'brand_slug' => 'isntree',
+                    'skin_types' => ['dry'],
+                    'skin_concerns' => [],
                 ],
                 [
                     'id' => 7,
@@ -83,7 +98,9 @@ class ProductSeeder extends Seeder
                     'price'         => 19.50,
                     'stock'         => 60,
                     'product_image' => 'roundlab_toner.jpg',
-                    'skin_type'     => 'Sensitive Skin',
+                    'brand_slug' => 'round-lab',
+                    'skin_types' => ['sensitive'],
+                    'skin_concerns' => [],
                 ],
                 [
                     'id' => 8,
@@ -93,7 +110,9 @@ class ProductSeeder extends Seeder
                     'price'         => 23.00,
                     'stock'         => 20,
                     'product_image' => 'somebymi_toner.jpg',
-                    'skin_type'     => 'Oily Skin',
+                    'brand_slug' => 'some-by-mi',
+                    'skin_types' => ['oily'],
+                    'skin_concerns' => [],
                 ],
                 [
                     'id' => 9,
@@ -103,7 +122,9 @@ class ProductSeeder extends Seeder
                     'price'         => 19.00,
                     'stock'         => 55,
                     'product_image' => 'torriden_serum.jpg',
-                    'skin_type'     => 'Dehydrated Skin',
+                    'brand_slug' => 'torriden',
+                    'skin_types' => [],
+                    'skin_concerns' => ['dehydration'],
                 ],
                 [
                     'id' => 10,
@@ -113,12 +134,67 @@ class ProductSeeder extends Seeder
                     'price'         => 12.00,
                     'stock'         => 70,
                     'product_image' => 'cosrx_cleanser.jpg',
-                    'skin_type'     => 'All Skin Type',
+                    'brand_slug' => 'cosrx',
+                    'skin_types' => ['normal', 'dry', 'oily', 'combination', 'sensitive'],
+                    'skin_concerns' => [],
                 ],
             ];
 
-        foreach ($products as $product) {
-            Product::create($product);
-        }
+        DB::transaction(function () use ($products) {
+            $brands = Brand::pluck('id', 'slug');
+            $skinTypes = SkinType::pluck('id', 'slug');
+            $skinConcerns = SkinConcern::pluck('id', 'slug');
+
+            foreach ($products as $data) {
+                $brandId = $brands->get($data['brand_slug']);
+
+                if ($brandId === null) {
+                    throw new \RuntimeException(
+                        "Unknown brand: {$data['brand_slug']}"
+                    );
+                }
+
+                $typeIds = [];
+
+                foreach ($data['skin_types'] as $slug) {
+                    $id = $skinTypes->get($slug);
+
+                    if ($id === null) {
+                        throw new \RuntimeException(
+                            "Unknown skin type: {$slug}"
+                        );
+                    }
+
+                    $typeIds[] = $id;
+                }
+
+                $concernIds = [];
+
+                foreach ($data['skin_concerns'] as $slug) {
+                    $id = $skinConcerns->get($slug);
+
+                    if ($id === null) {
+                        throw new \RuntimeException(
+                            "Unknown skin concern: {$slug}"
+                        );
+                    }
+
+                    $concernIds[] = $id;
+                }
+
+                unset(
+                    $data['brand_slug'],
+                    $data['skin_types'],
+                    $data['skin_concerns']
+                );
+
+                $data['brand_id'] = $brandId;
+
+                $product = Product::create($data);
+
+                $product->skinTypes()->sync($typeIds);
+                $product->skinConcerns()->sync($concernIds);
+            }
+        });
     }
 }

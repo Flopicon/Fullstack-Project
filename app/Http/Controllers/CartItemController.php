@@ -3,66 +3,161 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use App\Models\Cart;
 use App\Models\CartItem;
+use App\Models\Product;
 
 class CartItemController extends Controller
 {
     public function index(Request $request)
     {
-        // $search = $request-> input('search');
-        // $cartItem = CartItem::with('product')->when($search, function($query, $search){
-        //     return $query->where('name','LIKE',"%{$search}%");
-        // })
-        // ->get();
-        $cartItems = CartItem::all();
-        return $cartItems;
+        $cartItems = CartItem::with('product')->get();
+
+        return response()->json(
+            $cartItems->map(
+                fn (CartItem $item) => $this->withAvailability($item)
+            )
+        );
     }
+
     public function store(Request $request)
     {
-        try 
-        {
-             $validate = $request->validate([
-                'cart_id' => 'required|exists:carts,id',
-                'product_id' => 'required|exists:products,id',
-                'quantity'   => 'required|integer|min:1',
-            ]);
-            $cartItem = CartItem::create([
-                'cart_id' => $validate['cart_id'],
-                'product_id' => $validate['product_id'],
-                'quantity' => $validate['quantity'],
-            ]);
-            return $cartItem;
-
-        }
-        catch(\Exception $e){
-            return response()->json([
-                'message'  => $e->getMessage()
-            ], 500);
-        }
-
-
-          
-      
-      
-    }
-    public function show(string $id)
-    {
-        $cartItem = CartItem::findOrFail($id);
-        return $cartItem;
-    }
-    public function update(Request $request, string $id)
-    {
-        $validate = $request->validate([
-            'quantity' => 'required|integer|min:1',
+        $validated = $request->validate([
+            'cart_id' => 'required|integer|exists:carts,id',
+            'product_id' => 'required|integer|exists:products,id',
+            'quantity' => 'required|integer|min:1|max:2147483647',
         ]);
 
-        $cartItem = CartItem::findOrFail($id);
-        $cartItem->update($validate);
-        return $cartItem;
+        return DB::transaction(function () use ($validated) {
+            $cart = Cart::lockForUpdate()
+                ->findOrFail($validated['cart_id']);
+
+            $product = Product::lockForUpdate()
+                ->findOrFail($validated['product_id']);
+
+            $cartItem = CartItem::where('cart_id', $cart->id)
+                ->where('product_id', $product->id)
+                ->lockForUpdate()
+                ->first();
+
+            $quantity = ($cartItem?->quantity ?? 0)
+                + $validated['quantity'];
+
+            $this->validateAvailability($product, $quantity);
+
+            $created = $cartItem === null;
+
+            if ($created) {
+                $cartItem = CartItem::create([
+                    'cart_id' => $cart->id,
+                    'product_id' => $product->id,
+                    'quantity' => $quantity,
+                ]);
+            } else {
+                $cartItem->quantity = $quantity;
+                $cartItem->save();
+            }
+
+            return response()->json(
+                $this->withAvailability($cartItem->load('product')),
+                $created ? 201 : 200
+            );
+        });
     }
+
+    public function show(string $id)
+    {
+        $cartItem = CartItem::with('product')->findOrFail($id);
+
+        return response()->json(
+            $this->withAvailability($cartItem)
+        );
+    }
+
+    public function update(Request $request, string $id)
+    {
+        $validated = $request->validate([
+            'quantity' => 'required|integer|min:1|max:2147483647',
+            'cart_id' => 'missing',
+            'product_id' => 'missing',
+        ]);
+
+        return DB::transaction(function () use ($validated, $id) {
+            $existingItem = CartItem::findOrFail($id);
+
+            Cart::lockForUpdate()
+                ->findOrFail($existingItem->cart_id);
+
+            $product = Product::lockForUpdate()
+                ->findOrFail($existingItem->product_id);
+
+            $cartItem = CartItem::lockForUpdate()->findOrFail($id);
+
+            $this->validateAvailability(
+                $product,
+                $validated['quantity']
+            );
+
+            $cartItem->quantity = $validated['quantity'];
+            $cartItem->save();
+
+            return response()->json(
+                $this->withAvailability($cartItem->load('product'))
+            );
+        });
+    }
+
     public function destroy(string $id)
     {
-        $cartItem = CartItem::findOrFail($id)->delete();
+        CartItem::findOrFail($id)->delete();
+
+        return response()->noContent();
+    }
+
+    private function validateAvailability(
+        Product $product,
+        int $quantity
+    ): void {
+        if (!$product->is_active) {
+            throw ValidationException::withMessages([
+                'product_id' => ['This product is no longer available.'],
+            ]);
+        }
+
+        if ($product->stock <= 0) {
+            throw ValidationException::withMessages([
+                'quantity' => ['This product is out of stock.'],
+            ]);
+        }
+
+        if ($quantity > $product->stock) {
+            throw ValidationException::withMessages([
+                'quantity' => [
+                    "Only {$product->stock} units are available.",
+                ],
+            ]);
+        }
+    }
+
+    private function withAvailability(CartItem $item): array
+    {
+        $product = $item->product;
+
+        $status = match (true) {
+            !$product || !$product->is_active => 'unavailable',
+            $product->stock <= 0 => 'out_of_stock',
+            $item->quantity > $product->stock => 'insufficient_stock',
+            default => 'available',
+        };
+
+        return array_merge($item->toArray(), [
+            'availability_status' => $status,
+            'available_stock' => $product?->is_active
+                ? $product->stock
+                : 0,
+            'can_checkout' => $status === 'available',
+        ]);
     }
 }

@@ -23,6 +23,9 @@ class SyncSequencesSeeder extends Seeder
             'orders',
             'order_items',
             'payments',
+            'brands',
+            'skin_types',
+            'skin_concerns',
         ];
 
         foreach ($tables as $table) {
