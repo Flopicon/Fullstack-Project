@@ -2,94 +2,196 @@
 
 namespace Database\Seeders;
 
+use App\Enums\OrderStatus;
+use App\Enums\PaymentMethod;
+use App\Enums\PaymentStatus;
 use App\Models\Order;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
+use App\Models\OrderItem;
+use App\Models\Payment;
+use App\Models\Product;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
+use RuntimeException;
 
 class OrderSeeder extends Seeder
 {
-    /**
-     * Run the database seeds.
-     */
     public function run(): void
     {
         $orders = [
             [
-                'id' => '1',
-                'user_id' => '1',
-                'address_id' => '1',
-                'total_amount' => '50',
-                'ordered_at' => now()
+                'id' => 1,
+                'status' => OrderStatus::Delivered,
+                'method' => PaymentMethod::QR,
+                'payment_status' => PaymentStatus::Paid,
+                'items' => [1 => 2, 3 => 1],
             ],
             [
-                'id' => '2',
-                'user_id' => '2',
-                'address_id' => '2',
-                'total_amount' => '75',
-                'ordered_at' => now()
+                'id' => 2,
+                'status' => OrderStatus::Processing,
+                'method' => PaymentMethod::QR,
+                'payment_status' => PaymentStatus::Paid,
+                'items' => [2 => 1, 4 => 3],
             ],
             [
-                'id' => '3',
-                'user_id' => '3',
-                'address_id' => '3',
-                'total_amount' => '100',
-                'ordered_at' => now()
+                'id' => 3,
+                'status' => OrderStatus::Confirmed,
+                'method' => PaymentMethod::COD,
+                'payment_status' => PaymentStatus::Pending,
+                'items' => [5 => 2, 6 => 1],
             ],
             [
-                'id' => '4',
-                'user_id' => '4',
-                'address_id' => '4',
-                'total_amount' => '45',
-                'ordered_at' => now()
+                'id' => 4,
+                'status' => OrderStatus::Confirmed,
+                'method' => PaymentMethod::QR,
+                'payment_status' => PaymentStatus::Paid,
+                'items' => [7 => 1, 8 => 2],
             ],
             [
-                'id' => '5',
-                'user_id' => '5',
-                'address_id' => '5',
-                'total_amount' => '120',
-                'ordered_at' => now()
+                'id' => 5,
+                'status' => OrderStatus::OutForDelivery,
+                'method' => PaymentMethod::QR,
+                'payment_status' => PaymentStatus::Paid,
+                'items' => [9 => 1, 10 => 4],
             ],
             [
-                'id' => '6',
-                'user_id' => '6',
-                'address_id' => '6',
-                'total_amount' => '80',
-                'ordered_at' => now()
+                'id' => 6,
+                'status' => OrderStatus::Pending,
+                'method' => PaymentMethod::COD,
+                'payment_status' => PaymentStatus::Pending,
+                'items' => [1 => 1, 2 => 2],
             ],
             [
-                'id' => '7',
-                'user_id' => '7',
-                'address_id' => '7',
-                'total_amount' => '60',
-                'ordered_at' => now()
+                'id' => 7,
+                'status' => OrderStatus::Confirmed,
+                'method' => PaymentMethod::QR,
+                'payment_status' => PaymentStatus::Paid,
+                'items' => [3 => 2, 4 => 1],
             ],
             [
-                'id' => '8',
-                'user_id' => '8',
-                'address_id' => '8',
-                'total_amount' => '150',
-                'ordered_at' => now()
+                'id' => 8,
+                'status' => OrderStatus::Pending,
+                'method' => PaymentMethod::QR,
+                'payment_status' => PaymentStatus::Failed,
+                'items' => [5 => 1, 6 => 2],
             ],
             [
-                'id' => '9',
-                'user_id' => '9',
-                'address_id' => '9',
-                'total_amount' => '90',
-                'ordered_at' => now()
+                'id' => 9,
+                'status' => OrderStatus::Delivered,
+                'method' => PaymentMethod::QR,
+                'payment_status' => PaymentStatus::Paid,
+                'items' => [7 => 2, 8 => 1],
             ],
             [
-                'id' => '10',
-                'user_id' => '10',
-                'address_id' => '10',
-                'total_amount' => '200',
-                'ordered_at' => now()
+                'id' => 10,
+                'status' => OrderStatus::Processing,
+                'method' => PaymentMethod::COD,
+                'payment_status' => PaymentStatus::Pending,
+                'items' => [9 => 2, 10 => 1],
             ],
         ];
 
-        foreach ($orders as $data) {
-            $order = new Order($data);
-            $order->captureDeliveryAddress();
-            $order->save();
-        }
+        DB::transaction(function () use ($orders) {
+            $itemId = 1;
+
+            foreach ($orders as $data) {
+                $subtotal = '0.00';
+                $deliveryFee = '1.00';
+
+                $products = Product::query()
+                    ->whereIn('id', array_keys($data['items']))
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->get()
+                    ->keyBy('id');
+
+                // Calculate subtotal and validate stock.
+                foreach ($data['items'] as $productId => $quantity) {
+                    $product = $products->get($productId);
+
+                    if (!$product) {
+                        throw new RuntimeException(
+                            "Product {$productId} does not exist."
+                        );
+                    }
+
+                    if (!$product->is_active || $product->stock < $quantity) {
+                        throw new RuntimeException(
+                            "Product {$productId} is unavailable."
+                        );
+                    }
+
+                    $lineTotal = bcmul(
+                        $product->price,
+                        (string) $quantity,
+                        2
+                    );
+
+                    $subtotal = bcadd($subtotal, $lineTotal, 2);
+                }
+
+                // Create order.
+                $order = new Order([
+                    'id' => $data['id'],
+                    'user_id' => $data['id'],
+                    'address_id' => $data['id'],
+                    'ordered_at' => now(),
+                ]);
+
+                $order->status = $data['status'];
+                $order->subtotal = $subtotal;
+                $order->delivery_fee = $deliveryFee;
+                $order->total_amount = bcadd(
+                    $subtotal,
+                    $deliveryFee,
+                    2
+                );
+
+                $order->captureDeliveryAddress();
+                $order->save();
+
+                // Create order items and deduct stock.
+                foreach ($data['items'] as $productId => $quantity) {
+                    $product = $products->get($productId);
+
+                    $item = new OrderItem([
+                        'id' => $itemId++,
+                        'order_id' => $order->id,
+                        'product_id' => $product->id,
+                        'quantity' => $quantity,
+                    ]);
+
+                    $item->product_name = $product->name;
+                    $item->price = $product->price;
+                    $item->save();
+
+                    $product->decrement('stock', $quantity);
+                }
+
+                // Create matching payment.
+                $payment = new Payment([
+                    'id' => $data['id'],
+                    'order_id' => $order->id,
+                    'payment_method' => $data['method'],
+                ]);
+
+                $payment->payment_status = $data['payment_status'];
+                $payment->total_amount = $order->total_amount;
+
+                $payment->paid_at =
+                    $data['payment_status'] === PaymentStatus::Paid
+                        ? now()
+                        : null;
+
+                $payment->payment_submitted_at =
+                    $data['method'] === PaymentMethod::QR
+                    && $data['payment_status'] === PaymentStatus::Paid
+                        ? now()
+                        : null;
+
+                $payment->refunded_at = null;
+
+                $payment->save();
+            }
+        });
     }
 }

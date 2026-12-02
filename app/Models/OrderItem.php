@@ -5,26 +5,26 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 
 class OrderItem extends Model
-
 {
-    protected $fillable = 
-    [
+    protected $fillable = [
         'id',
         'order_id',
         'product_id',
         'quantity',
-        'price',
+    ];
+
+    protected $casts = [
+        'quantity' => 'integer',
+        'price' => 'decimal:2',
     ];
 
     public function order()
     {
-        return $this ->belongsTo(Order::class);
+        return $this->belongsTo(Order::class);
     }
+
     public function product()
     {
         return $this->belongsTo(Product::class);
     }
-
-
-} 
-    
+}

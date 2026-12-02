@@ -12,7 +12,6 @@ class Order extends Model
         'id',
         'user_id',
         'address_id',
-        'total_amount',
         'ordered_at',
     ];
 
@@ -20,9 +19,14 @@ class Order extends Model
         'status' => 'pending',
     ];
 
+
     protected $casts = [
         'status' => OrderStatus::class,
         'delivery_address' => 'array',
+        'subtotal' => 'decimal:2',
+        'delivery_fee' => 'decimal:2',
+        'total_amount' => 'decimal:2',
+        'ordered_at' => 'datetime',
     ];
 
     public function captureDeliveryAddress(): void
