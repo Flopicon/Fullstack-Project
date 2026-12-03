@@ -8,7 +8,13 @@ Route::middleware('auth:sanctum')->group(function () {
         '/orders/{id}/payment/submit',
         [PaymentLifecycleController::class, 'submit']
     )->whereNumber('id');
+
+    Route::post(
+        '/orders/{id}/cancel',
+        [PaymentLifecycleController::class, 'cancel']
+    )->whereNumber('id');
 });
+
 Route::middleware(['auth:sanctum', 'admin'])
     ->prefix('admin/orders')
     ->group(function () {
@@ -20,5 +26,20 @@ Route::middleware(['auth:sanctum', 'admin'])
         Route::post(
             '/{id}/payment/reject',
             [PaymentLifecycleController::class, 'reject']
+        )->whereNumber('id');
+
+        Route::patch(
+            '/{id}/status',
+            [PaymentLifecycleController::class, 'updateStatus']
+        )->whereNumber('id');
+
+        Route::post(
+            '/{id}/cancel',
+            [PaymentLifecycleController::class, 'cancel']
+        )->whereNumber('id');
+
+        Route::post(
+            '/{id}/payment/refund',
+            [PaymentLifecycleController::class, 'refund']
         )->whereNumber('id');
     });

@@ -2,12 +2,94 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\OrderStatus;
+use Illuminate\Validation\Rule;
 use App\Services\PaymentLifecycleService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class PaymentLifecycleController extends Controller
 {
+    public function updateStatus(
+    Request $request,
+    int $id,
+    PaymentLifecycleService $service
+): JsonResponse {
+    abort_unless($request->user()->role === 'admin', 403);
+
+    $validated = $request->validate([
+        'status' => ['required', Rule::enum(OrderStatus::class)],
+        'payment_status' => 'missing',
+        'total_amount' => 'missing',
+        'user_id' => 'missing',
+        'paid_at' => 'missing',
+    ]);
+
+    $order = $service->updateStatus(
+        $id,
+        OrderStatus::from($validated['status'])
+    );
+
+    return response()->json([
+        'message' => 'Order status updated successfully.',
+        'data' => $order,
+    ]);
+}
+
+public function cancel(
+    Request $request,
+    int $id,
+    PaymentLifecycleService $service
+): JsonResponse {
+    abort_unless(
+        in_array(
+            $request->user()->role,
+            ['admin', 'customer'],
+            true
+        ),
+        403
+    );
+
+    $request->validate([
+        'status' => 'missing',
+        'payment_status' => 'missing',
+        'user_id' => 'missing',
+        'total_amount' => 'missing',
+        'stock' => 'missing',
+    ]);
+
+    $order = $service->cancel(
+        $request->user(),
+        $id
+    );
+
+    return response()->json([
+        'message' => 'Order cancelled successfully.',
+        'data' => $order,
+    ]);
+}
+
+public function refund(
+    Request $request,
+    int $id,
+    PaymentLifecycleService $service
+): JsonResponse {
+    abort_unless($request->user()->role === 'admin', 403);
+
+    $request->validate([
+        'refund_confirmed' => ['required', 'accepted'],
+        'payment_status' => 'missing',
+        'refunded_at' => 'missing',
+        'total_amount' => 'missing',
+    ]);
+
+    $order = $service->refund($id);
+
+    return response()->json([
+        'message' => 'Full refund recorded successfully.',
+        'data' => $order,
+    ]);
+}
     public function submit(
         Request $request,
         int $id,
