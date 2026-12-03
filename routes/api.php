@@ -32,3 +32,5 @@ require __DIR__ . '/apis/cartApi.php';
 require __DIR__ . '/apis/orderApi.php';
 require __DIR__ . '/apis/brandApi.php';
 require __DIR__ . '/apis/skinClassificationApi.php';
+require __DIR__ . '/apis/checkoutApi.php';
+require __DIR__ . '/apis/paymentApi.php';
