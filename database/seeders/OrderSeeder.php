@@ -179,17 +179,28 @@ class OrderSeeder extends Seeder
 
                 $payment->paid_at =
                     $data['payment_status'] === PaymentStatus::Paid
-                        ? now()
-                        : null;
+                    ? now()
+                    : null;
 
                 $payment->payment_submitted_at =
                     $data['method'] === PaymentMethod::QR
                     && $data['payment_status'] === PaymentStatus::Paid
-                        ? now()
-                        : null;
+                    ? now()
+                    : null;
 
                 $payment->refunded_at = null;
-
+                $payment->expires_at = (
+                    $payment->payment_method === PaymentMethod::QR
+                    && $order->status === OrderStatus::Pending
+                    && in_array(
+                        $payment->payment_status,
+                        [PaymentStatus::Pending, PaymentStatus::Failed],
+                        true
+                    )
+                    && $payment->payment_submitted_at === null
+                )
+                    ? $order->ordered_at->copy()->addMinutes(30)
+                    : null;
                 $payment->save();
             }
         });

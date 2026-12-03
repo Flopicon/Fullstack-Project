@@ -18,10 +18,10 @@ use OverflowException;
 
 class CheckoutService
 {
+    public const QR_PAYMENT_WINDOW_MINUTES = 30;
     public function __construct(
         private readonly FinancialCalculationService $calculator
-    ) {
-    }
+    ) {}
 
     public function checkout(
         User $user,
@@ -192,6 +192,11 @@ class CheckoutService
             $payment->paid_at = null;
             $payment->payment_submitted_at = null;
             $payment->refunded_at = null;
+            $payment->expires_at = $paymentMethod === PaymentMethod::QR
+                ? $order->ordered_at->copy()->addMinutes(
+                    self::QR_PAYMENT_WINDOW_MINUTES
+                )
+                : null;
 
             $payment->save();
 

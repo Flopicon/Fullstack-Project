@@ -25,6 +25,7 @@ class Payment extends Model
         'paid_at' => 'datetime',
         'payment_submitted_at' => 'datetime',
         'refunded_at' => 'datetime',
+        'expires_at' => 'datetime',
     ];
 
     public function orders()
