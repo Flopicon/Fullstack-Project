@@ -27,7 +27,7 @@ return new class extends Migration
 
         // Validate payment amounts against their orders.
         DB::unprepared(<<<'SQL'
-            CREATE FUNCTION validate_payment_amount()
+            CREATE OR REPLACE FUNCTION validate_payment_amount()
             RETURNS TRIGGER AS $$
             DECLARE
                 expected_amount NUMERIC(12, 2);
@@ -63,7 +63,7 @@ return new class extends Migration
 
         // Protect historical order financial amounts.
         DB::unprepared(<<<'SQL'
-            CREATE FUNCTION protect_order_financial_amounts()
+            CREATE OR REPLACE FUNCTION protect_order_financial_amounts()
             RETURNS TRIGGER AS $$
             BEGIN
                 IF (
