@@ -13,11 +13,15 @@ class CartItemController extends Controller
 {
     public function index(Request $request)
     {
-        $cartItems = CartItem::with('product')->get();
+        $cartItems = CartItem::with('product')
+            ->whereHas('cart', function ($query) use ($request) {
+                $query->where('user_id', $request->user()->id);
+            })
+            ->get();
 
         return response()->json(
             $cartItems->map(
-                fn (CartItem $item) => $this->withAvailability($item)
+                fn(CartItem $item) => $this->withAvailability($item)
             )
         );
     }
@@ -25,14 +29,20 @@ class CartItemController extends Controller
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'cart_id' => 'required|integer|exists:carts,id',
             'product_id' => 'required|integer|exists:products,id',
             'quantity' => 'required|integer|min:1|max:2147483647',
+            'cart_id' => 'missing',
+            'user_id' => 'missing',
+            'id' => 'missing',
         ]);
 
-        return DB::transaction(function () use ($validated) {
+        return DB::transaction(function () use ($validated, $request) {
+            $userCart = Cart::firstOrCreate([
+                'user_id' => $request->user()->id,
+            ]);
+
             $cart = Cart::lockForUpdate()
-                ->findOrFail($validated['cart_id']);
+                ->findOrFail($userCart->id);
 
             $product = Product::lockForUpdate()
                 ->findOrFail($validated['product_id']);
@@ -67,9 +77,13 @@ class CartItemController extends Controller
         });
     }
 
-    public function show(string $id)
+    public function show(Request $request, string $id)
     {
-        $cartItem = CartItem::with('product')->findOrFail($id);
+        $cartItem = CartItem::with('product')
+            ->whereHas('cart', function ($query) use ($request) {
+                $query->where('user_id', $request->user()->id);
+            })
+            ->findOrFail($id);
 
         return response()->json(
             $this->withAvailability($cartItem)
@@ -82,18 +96,24 @@ class CartItemController extends Controller
             'quantity' => 'required|integer|min:1|max:2147483647',
             'cart_id' => 'missing',
             'product_id' => 'missing',
+            'user_id' => 'missing',
+            'id' => 'missing',
         ]);
 
-        return DB::transaction(function () use ($validated, $id) {
-            $existingItem = CartItem::findOrFail($id);
+        return DB::transaction(function () use ($validated, $request, $id) {
+            $cart = Cart::where('user_id', $request->user()->id)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-            Cart::lockForUpdate()
-                ->findOrFail($existingItem->cart_id);
+            $existingItem = CartItem::where('cart_id', $cart->id)
+                ->findOrFail($id);
 
             $product = Product::lockForUpdate()
                 ->findOrFail($existingItem->product_id);
 
-            $cartItem = CartItem::lockForUpdate()->findOrFail($id);
+            $cartItem = CartItem::where('cart_id', $cart->id)
+                ->lockForUpdate()
+                ->findOrFail($id);
 
             $this->validateAvailability(
                 $product,
@@ -109,11 +129,21 @@ class CartItemController extends Controller
         });
     }
 
-    public function destroy(string $id)
+    public function destroy(Request $request, string $id)
     {
-        CartItem::findOrFail($id)->delete();
+        return DB::transaction(function () use ($request, $id) {
+            $cart = Cart::where('user_id', $request->user()->id)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        return response()->noContent();
+            $cartItem = CartItem::where('cart_id', $cart->id)
+                ->lockForUpdate()
+                ->findOrFail($id);
+
+            $cartItem->delete();
+
+            return response()->noContent();
+        });
     }
 
     private function validateAvailability(
