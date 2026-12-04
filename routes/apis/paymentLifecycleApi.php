@@ -1,12 +1,18 @@
 <?php
 
 use App\Http\Controllers\PaymentLifecycleController;
+use App\Http\Controllers\PaymentReceiptController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::post(
         '/orders/{id}/payment/submit',
         [PaymentLifecycleController::class, 'submit']
+    )->whereNumber('id');
+
+    Route::get(
+        '/orders/{id}/payment/receipt',
+        [PaymentReceiptController::class, 'download']
     )->whereNumber('id');
 
     Route::post(

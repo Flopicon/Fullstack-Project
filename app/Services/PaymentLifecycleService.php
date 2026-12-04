@@ -2,6 +2,9 @@
 
 namespace App\Services;
 
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 use App\Models\Product;
 use Illuminate\Validation\ValidationException;
 use App\Enums\OrderStatus;
@@ -230,69 +233,117 @@ class PaymentLifecycleService
             return $order->load(['payments', 'order_items']);
         }, 3);
     }
-    public function submit(User $user, int $orderId): Order
-    {
-        return DB::transaction(function () use ($user, $orderId) {
-            $order = Order::query()
-                ->whereKey($orderId)
-                ->where('user_id', $user->id)
-                ->lockForUpdate()
-                ->firstOrFail();
+    public function submit(
+        User $user,
+        int $orderId,
+        UploadedFile $receipt
+    ): Order {
+        $receiptService = app(PaymentReceiptService::class);
+        $uploadedKey = null;
 
-            $payment = Payment::query()
-                ->where('order_id', $order->id)
-                ->lockForUpdate()
-                ->firstOrFail();
+        try {
+            return DB::transaction(function () use (
+                $user,
+                $orderId,
+                $receipt,
+                $receiptService,
+                &$uploadedKey
+            ) {
+                $order = Order::query()
+                    ->whereKey($orderId)
+                    ->where('user_id', $user->id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
 
-            abort_unless(
-                $order->status === OrderStatus::Pending,
-                409,
-                'Only pending orders can submit payments.'
-            );
+                $payment = Payment::query()
+                    ->where('order_id', $order->id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
 
-            abort_unless(
-                $payment->payment_method === PaymentMethod::QR,
-                409,
-                'Only QR payments require submission.'
-            );
+                abort_unless(
+                    $order->status === OrderStatus::Pending,
+                    409,
+                    'Only pending orders can submit payments.'
+                );
 
-            abort_unless(
-                in_array(
-                    $payment->payment_status,
-                    [
-                        PaymentStatus::Pending,
-                        PaymentStatus::Failed,
-                    ],
-                    true
-                ),
-                409,
-                'This payment cannot be submitted.'
-            );
+                abort_unless(
+                    $payment->payment_method === PaymentMethod::QR,
+                    409,
+                    'Only QR payments require submission.'
+                );
 
-            if ($payment->payment_submitted_at !== null) {
+                abort_unless(
+                    in_array(
+                        $payment->payment_status,
+                        [
+                            PaymentStatus::Pending,
+                            PaymentStatus::Failed,
+                        ],
+                        true
+                    ),
+                    409,
+                    'This payment cannot be submitted.'
+                );
+
+                if (
+                    $payment->payment_submitted_at !== null
+                    && $payment->receipt_key !== null
+                ) {
+                    return $order->load([
+                        'payments',
+                        'order_items',
+                    ]);
+                }
+
+                abort_if(
+                    $payment->expires_at === null
+                        || $payment->expires_at->lte(now()),
+                    409,
+                    'The payment window has expired.'
+                );
+
+                $uploadedKey = $receiptService->store(
+                    $order->id,
+                    $receipt
+                );
+
+                abort_if(
+                    $payment->expires_at->lte(now()),
+                    409,
+                    'The payment window has expired.'
+                );
+
+                $payment->receipt_key = $uploadedKey;
+                $payment->payment_status = PaymentStatus::Pending;
+                $payment->payment_submitted_at = now();
+                $payment->save();
+
                 return $order->load([
                     'payments',
                     'order_items',
                 ]);
+            }, 1);
+        } catch (Throwable $exception) {
+            if ($uploadedKey !== null) {
+                try {
+                    $receiptService->discardUnreferenced(
+                        $uploadedKey
+                    );
+                } catch (Throwable $cleanupException) {
+                    Log::warning(
+                        'Failed to clean up payment receipt.',
+                        [
+                            'order_id' => $orderId,
+                            'exception' => $cleanupException,
+                        ]
+                    );
+                }
             }
 
-            abort_if(
-                $payment->expires_at === null
-                    || $payment->expires_at->lte(now()),
-                409,
-                'The payment window has expired.'
-            );
-
-            $payment->payment_status = PaymentStatus::Pending;
-            $payment->payment_submitted_at = now();
-            $payment->save();
-
-            return $order->load([
-                'payments',
-                'order_items',
-            ]);
-        }, 3);
+            throw $exception;
+        }
     }
+
     public function verify(
         int $orderId,
         string $receivedAmount
@@ -335,6 +386,12 @@ class PaymentLifecycleService
             $this->ensureAwaitingVerification(
                 $order,
                 $payment
+            );
+
+            abort_unless(
+                $payment->receipt_key !== null,
+                409,
+                'A payment receipt is required before verification.'
             );
 
             $payment->payment_status = PaymentStatus::Paid;

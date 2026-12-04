@@ -7,6 +7,9 @@ use App\Models\Product;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use App\Services\PaymentReceiptService;
 use Tests\TestCase;
 
 class PaymentLifecycleTest extends TestCase
@@ -14,6 +17,20 @@ class PaymentLifecycleTest extends TestCase
     use RefreshDatabase;
 
     protected $seed = true;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Storage::fake('r2');
+    }
+
+    private function receipt(): UploadedFile
+    {
+        return UploadedFile::fake()->createWithContent(
+            'receipt.png',
+            base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWZkAAAAASUVORK5CYII=')
+        );
+    }
 
     private function customer(int $id = 2): void
     {
@@ -39,7 +56,9 @@ class PaymentLifecycleTest extends TestCase
     {
         $this->customer();
 
-        $this->postJson("/api/orders/{$id}/payment/submit")
+        $this->post("/api/orders/{$id}/payment/submit", [
+            'receipt' => $this->receipt(),
+        ], ['Accept' => 'application/json'])
             ->assertOk();
     }
 
@@ -94,12 +113,17 @@ class PaymentLifecycleTest extends TestCase
 
         $payment = Order::findOrFail($id)->payments;
         $submittedAt = $payment->payment_submitted_at;
+        $key = $payment->receipt_key;
+        $this->assertNotNull($key);
 
         $this->assertNotNull($submittedAt);
 
         $this->travel(5)->minutes();
 
         $this->submit($id);
+
+        $this->assertSame($key, $payment->fresh()->receipt_key);
+        $this->assertCount(1, Storage::disk('r2')->allFiles("payment-receipts/{$id}"));
 
         $this->assertEquals(
             $submittedAt,
@@ -118,7 +142,9 @@ class PaymentLifecycleTest extends TestCase
 
         $this->customer(3);
 
-        $this->postJson("/api/orders/{$id}/payment/submit")
+        $this->post("/api/orders/{$id}/payment/submit", [
+            'receipt' => $this->receipt(),
+        ], ['Accept' => 'application/json'])
             ->assertNotFound();
     }
 
@@ -126,7 +152,9 @@ class PaymentLifecycleTest extends TestCase
     {
         $id = $this->checkout('cod');
 
-        $this->postJson("/api/orders/{$id}/payment/submit")
+        $this->post("/api/orders/{$id}/payment/submit", [
+            'receipt' => $this->receipt(),
+        ], ['Accept' => 'application/json'])
             ->assertStatus(409);
     }
 
@@ -136,7 +164,9 @@ class PaymentLifecycleTest extends TestCase
 
         $this->travel(31)->minutes();
 
-        $this->postJson("/api/orders/{$id}/payment/submit")
+        $this->post("/api/orders/{$id}/payment/submit", [
+            'receipt' => $this->receipt(),
+        ], ['Accept' => 'application/json'])
             ->assertStatus(409);
     }
 
@@ -242,6 +272,7 @@ class PaymentLifecycleTest extends TestCase
 
         $this->assertSame('pending', $order->status->value);
         $this->assertSame('failed', $payment->payment_status->value);
+        $oldKey = $payment->receipt_key;
         $this->assertNull($payment->payment_submitted_at);
 
         $this->assertEquals(
@@ -252,6 +283,9 @@ class PaymentLifecycleTest extends TestCase
         $this->assertSame($stock, $this->stock());
 
         $this->submit($id);
+
+        $this->assertNotSame($oldKey, $payment->fresh()->receipt_key);
+        $this->assertTrue(Storage::disk('r2')->exists($oldKey));
 
         $this->assertSame(
             'pending',
@@ -571,5 +605,110 @@ class PaymentLifecycleTest extends TestCase
             'cancelled',
             $order->payments->payment_status->value
         );
+    }
+
+    public function test_receipt_is_required(): void
+    {
+        $id = $this->checkout();
+        $this->postJson("/api/orders/{$id}/payment/submit")
+            ->assertUnprocessable()->assertJsonValidationErrors('receipt');
+    }
+
+    public function test_invalid_receipt_is_rejected(): void
+    {
+        $id = $this->checkout();
+        $this->post("/api/orders/{$id}/payment/submit", [
+            'receipt' => UploadedFile::fake()->create('receipt.pdf', 10, 'application/pdf'),
+        ], ['Accept' => 'application/json'])
+            ->assertUnprocessable()->assertJsonValidationErrors('receipt');
+    }
+
+    public function test_oversized_receipt_is_rejected(): void
+    {
+        $id = $this->checkout();
+        $this->post("/api/orders/{$id}/payment/submit", [
+            'receipt' => $this->receipt()->size(5121),
+        ], ['Accept' => 'application/json'])
+            ->assertUnprocessable()->assertJsonValidationErrors('receipt');
+    }
+
+    public function test_receipt_is_stored_privately(): void
+    {
+        $id = $this->checkout();
+        $this->post("/api/orders/{$id}/payment/submit", [
+            'receipt' => $this->receipt(),
+        ], ['Accept' => 'application/json'])->assertOk()
+            ->assertJsonPath('data.payments.has_receipt', true)
+            ->assertJsonMissingPath('data.payments.receipt_key');
+        $key = Order::findOrFail($id)->payments->receipt_key;
+        $this->assertNotNull($key);
+        $this->assertTrue(Storage::disk('r2')->exists($key));
+    }
+
+    public function test_owner_can_download_receipt(): void
+    {
+        $id = $this->checkout();
+        $this->submit($id);
+        $this->get("/api/orders/{$id}/payment/receipt")
+            ->assertOk()->assertDownload("receipt-{$id}.png");
+    }
+
+    public function test_admin_can_download_receipt(): void
+    {
+        $id = $this->checkout();
+        $this->submit($id);
+        $this->admin();
+        $this->get("/api/orders/{$id}/payment/receipt")
+            ->assertOk()->assertDownload("receipt-{$id}.png");
+    }
+
+    public function test_foreign_customer_cannot_download_receipt(): void
+    {
+        $id = $this->checkout();
+        $this->submit($id);
+        $this->customer(3);
+        $this->getJson("/api/orders/{$id}/payment/receipt")->assertNotFound();
+    }
+
+    public function test_guest_cannot_download_receipt(): void
+    {
+        $this->getJson('/api/orders/1/payment/receipt')->assertUnauthorized();
+    }
+
+    public function test_missing_receipt_returns_not_found(): void
+    {
+        $id = $this->checkout();
+        $this->getJson("/api/orders/{$id}/payment/receipt")->assertNotFound();
+    }
+
+    public function test_upload_failure_does_not_submit_payment(): void
+    {
+        $id = $this->checkout();
+        $this->mock(PaymentReceiptService::class, function ($mock) {
+            $mock->shouldReceive('store')->once()
+                ->andThrow(new \RuntimeException('Simulated storage failure'));
+        });
+        $this->post("/api/orders/{$id}/payment/submit", [
+            'receipt' => $this->receipt(),
+        ], ['Accept' => 'application/json'])->assertStatus(500);
+        $payment = Order::findOrFail($id)->payments;
+        $this->assertNull($payment->receipt_key);
+        $this->assertNull($payment->payment_submitted_at);
+        $this->assertSame('pending', $payment->payment_status->value);
+    }
+
+    public function test_legacy_submission_without_receipt_cannot_be_verified(): void
+    {
+        $id = $this->checkout();
+        $payment = Order::findOrFail($id)->payments;
+        $payment->payment_submitted_at = now();
+        $payment->save();
+        $this->admin();
+        $this->postJson("/api/admin/orders/{$id}/payment/verify", [
+            'received_amount' => '79.00',
+        ])->assertStatus(409);
+        $this->postJson("/api/admin/orders/{$id}/payment/reject")->assertOk();
+        $this->submit($id);
+        $this->verify($id);
     }
 }

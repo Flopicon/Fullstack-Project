@@ -18,6 +18,14 @@ class Payment extends Model
         'payment_status' => 'pending',
     ];
 
+    protected $hidden = [
+        'receipt_key',
+    ];
+
+    protected $appends = [
+        'has_receipt',
+    ];
+
     protected $casts = [
         'payment_method' => PaymentMethod::class,
         'payment_status' => PaymentStatus::class,
@@ -27,6 +35,11 @@ class Payment extends Model
         'refunded_at' => 'datetime',
         'expires_at' => 'datetime',
     ];
+
+    public function getHasReceiptAttribute(): bool
+    {
+        return !empty($this->receipt_key);
+    }
 
     public function orders()
     {
