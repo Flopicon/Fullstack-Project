@@ -44,18 +44,19 @@ class AuthenticationController extends Controller
     }
     public function register(Request $request)
     {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
+            'password' => ['required', 'string', 'confirmed', 'min:8'],
+            'role' => ['missing'],
+        ]);
 
         try {
-            $data = $request->validate([
-                'name' => ['required', 'string', 'max:255'],
-                'email' => ['required', 'email', 'max:255', 'unique:users,email'],
-                'password' => ['required', 'confirmed', 'min:8'],
-            ]);
             $result = DB::transaction(function () use ($data) {
                 $user = new User();
                 $user->name = $data['name'];
                 $user->email = $data['email'];
-                $user->password = $data['password'];
+                $user->password = Hash::make($data['password']);
                 $user->role = 'customer';
                 $user->save();
 
@@ -75,7 +76,12 @@ class AuthenticationController extends Controller
                 ],
             ], 201);
         } catch (Throwable $e) {
-            return $this->serverErrorResponse($e);
+            report($e);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Unable to register. Please try again.',
+            ], 500);
         }
     }
     private function userData(User $user): array
