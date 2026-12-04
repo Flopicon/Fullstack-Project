@@ -68,6 +68,7 @@ return [
             'endpoint' => env('AWS_ENDPOINT'),
             'use_path_style_endpoint' => true,
             'throw' => true,
+            'delete_replaced_images' => env('R2_DELETE_REPLACED_IMAGES', false),
         ],
 
     ],

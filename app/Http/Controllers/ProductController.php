@@ -262,7 +262,7 @@ class ProductController extends Controller
             'stock' => "$required|integer|min:0|max:2147483647",
 
             'description' => 'sometimes|nullable|string|max:5000',
-            'product_image' => 'sometimes|nullable|string|max:255',
+            'product_image' => 'missing',
             'ingredients' => 'sometimes|nullable|string|max:10000',
             'how_to_use' => 'sometimes|nullable|string|max:5000',
 

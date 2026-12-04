@@ -11,6 +11,14 @@ use Throwable;
 
 class ProductImageController extends Controller
 {
+    private function isManagedImage(?string $key): bool
+    {
+        return $key !== null && preg_match(
+            '/^products\/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\.(jpg|jpeg|png|webp)$/i',
+            $key
+        ) === 1;
+    }
+
     public function store(Request $request, string $id)
     {
         $request->validate([
@@ -44,17 +52,27 @@ class ProductImageController extends Controller
                 );
             }
 
-            $product = DB::transaction(function () use ($id, $key) {
-                $product = Product::lockForUpdate()->findOrFail($id);
+            [$product, $oldKey] = DB::transaction(
+                function () use ($id, $key) {
+                    $product = Product::lockForUpdate()
+                        ->findOrFail($id);
 
-                $product->product_image = $key;
-                $product->save();
+                    $oldKey = $product->product_image;
 
-                return $product;
-            });
+                    $product->product_image = $key;
+                    $product->save();
+
+                    return [$product, $oldKey];
+                }
+            );
         } catch (Throwable $exception) {
             try {
-                $disk->delete($key);
+                if (!Product::where(
+                    'product_image',
+                    $key
+                )->exists()) {
+                    $disk->delete($key);
+                }
             } catch (Throwable $cleanupException) {
                 report($cleanupException);
             }
@@ -64,6 +82,20 @@ class ProductImageController extends Controller
             return response()->json([
                 'message' => 'Unable to upload product image.',
             ], 500);
+        }
+
+        // Clean up the previous image only after
+        // the database transaction succeeds.
+        if (
+            config('filesystems.disks.r2.delete_replaced_images', false) &&
+            $oldKey !== $key &&
+            $this->isManagedImage($oldKey) &&
+            !Product::where(
+                'product_image',
+                $oldKey
+            )->exists()
+        ) {
+            $disk->delete($oldKey);
         }
 
         return response()->json([
@@ -80,15 +112,12 @@ class ProductImageController extends Controller
 
     public function show(string $filename)
     {
+        $key = 'products/' . $filename;
+
         abort_unless(
-            preg_match(
-                '/^[a-f0-9-]{36}\.(jpg|jpeg|png|webp)$/i',
-                $filename
-            ),
+            $this->isManagedImage($key),
             404
         );
-
-        $key = 'products/' . $filename;
 
         $disk = Storage::disk('r2');
 
