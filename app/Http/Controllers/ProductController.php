@@ -21,6 +21,9 @@ class ProductController extends Controller
             'min_price'    => 'nullable|numeric|min:0',
             'max_price'    => 'nullable|numeric|min:0',
             'is_active' => $admin ? 'nullable|boolean' : 'missing',
+            'stock_status' => $admin
+                ? 'nullable|in:in_stock,low_stock,out_of_stock'
+                : 'missing',
             'sortBy'       => [
                 'nullable',
                 Rule::in(['id', 'name', 'price', 'stock', 'created_at']),
@@ -94,7 +97,21 @@ class ProductController extends Controller
         if (isset($validated['max_price'])) {
             $query->where('price', '<=', $validated['max_price']);
         }
+        if ($admin && isset($validated['stock_status'])) {
+            switch ($validated['stock_status']) {
+                case 'in_stock':
+                    $query->where('stock', '>', 0);
+                    break;
 
+                case 'low_stock':
+                    $query->whereBetween('stock', [1, 5]);
+                    break;
+
+                case 'out_of_stock':
+                    $query->where('stock', 0);
+                    break;
+            }
+        }
         $sortBy = $validated['sortBy'] ?? 'id';
         $sortDir = $validated['sortDir'] ?? 'desc';
         $perPage = $validated['per_page'] ?? $validated['perpage'] ?? 10;
