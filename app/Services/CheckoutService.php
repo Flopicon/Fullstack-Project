@@ -203,10 +203,18 @@ class CheckoutService
             // Clear items without deleting the cart.
             $cart->cart_items()->delete();
 
-            return $order->load([
-                'order_items',
-                'payments',
-            ]);
+            $order->load(['order_items', 'payments']);
+
+            $event = $paymentMethod === PaymentMethod::COD
+                ? 'cod_placed'
+                : 'qr_placed';
+
+            $snapshot = clone $order;
+            DB::afterCommit(static function () use ($snapshot, $event) {
+                app(OrderNotificationService::class)->notify($snapshot, $event);
+            });
+
+            return $order;
         }, 3);
     }
 }

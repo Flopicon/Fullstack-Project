@@ -18,6 +18,8 @@
         </include>
     </source>
     <php>
+        <env name="ORDER_EMAIL_NOTIFICATIONS" value="false" force="true"/>
+        <env name="ORDER_TELEGRAM_NOTIFICATIONS" value="false" force="true"/>
         <env name="APP_ENV" value="testing"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
@@ -28,8 +30,8 @@
         <env name="DB_PORT" value="5432" force="true"/>
         <env name="DB_DATABASE" value="prettier_test" force="true"/>
         <env name="DB_URL" value="" force="true"/>
-        <env name="MAIL_MAILER" value="array"/>
-        <env name="QUEUE_CONNECTION" value="sync"/>
+        <env name="MAIL_MAILER" value="array" force="true"/>
+        <env name="QUEUE_CONNECTION" value="sync" force="true"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>

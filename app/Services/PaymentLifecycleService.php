@@ -38,6 +38,8 @@ class PaymentLifecycleService
 
             $this->cancelLockedOrder($order, $payment);
 
+            $this->notifyAfterCommit($order, 'payment_expired');
+
             return true;
         }, 3);
     }
@@ -101,6 +103,16 @@ class PaymentLifecycleService
             $order->status = $newStatus;
             $order->save();
 
+            $event = match ($newStatus) {
+                OrderStatus::OutForDelivery => 'order_dispatched',
+                OrderStatus::Delivered => 'order_delivered',
+                default => null,
+            };
+
+            if ($event !== null) {
+                $this->notifyAfterCommit($order, $event);
+            }
+
             return $order->load(['payments', 'order_items']);
         }, 3);
     }
@@ -136,6 +148,8 @@ class PaymentLifecycleService
             }
 
             $this->cancelLockedOrder($order, $payment);
+
+            $this->notifyAfterCommit($order, 'order_cancelled');
 
             return $order->load(['payments', 'order_items']);
         }, 3);
@@ -230,6 +244,8 @@ class PaymentLifecycleService
             $payment->expires_at = null;
             $payment->save();
 
+            $this->notifyAfterCommit($order, 'payment_refunded');
+
             return $order->load(['payments', 'order_items']);
         }, 3);
     }
@@ -318,6 +334,8 @@ class PaymentLifecycleService
                 $payment->payment_submitted_at = now();
                 $payment->save();
 
+                $this->notifyAfterCommit($order, 'receipt_submitted');
+
                 return $order->load([
                     'payments',
                     'order_items',
@@ -334,7 +352,7 @@ class PaymentLifecycleService
                         'Failed to clean up payment receipt.',
                         [
                             'order_id' => $orderId,
-                            'exception' => $cleanupException,
+                            'exception_type' => get_class($cleanupException),
                         ]
                     );
                 }
@@ -402,6 +420,8 @@ class PaymentLifecycleService
             $order->status = OrderStatus::Confirmed;
             $order->save();
 
+            $this->notifyAfterCommit($order, 'payment_verified');
+
             return $order->load([
                 'payments',
                 'order_items',
@@ -429,11 +449,23 @@ class PaymentLifecycleService
 
             $payment->save();
 
+            $this->notifyAfterCommit($order, 'payment_rejected');
+
             return $order->load([
                 'payments',
                 'order_items',
             ]);
         }, 3);
+    }
+
+    private function notifyAfterCommit(Order $order, string $event): void
+    {
+        $snapshot = clone $order;
+        $snapshot->load(['users', 'payments']);
+
+        DB::afterCommit(static function () use ($snapshot, $event) {
+            app(OrderNotificationService::class)->notify($snapshot, $event);
+        });
     }
 
     private function lockOrderAndPayment(int $orderId): array
