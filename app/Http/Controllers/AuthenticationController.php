@@ -3,26 +3,27 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
-
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Password;
 use Throwable;
 
 class AuthenticationController extends Controller
 {
     public function login(Request $request)
     {
-        try {
-            $credentials = $request->validate([
-                'email' => ['required', 'email'],
-                'password' => ['required', 'string'],
-            ]);
+        $credentials = $request->validate([
+            'email' => ['required', 'email', 'max:255'],
+            'password' => ['required', 'string'],
+        ]);
 
+        try {
             $user = User::where('email', $credentials['email'])->first();
 
-            if (!$user || !Hash::check($credentials['password'], $user->password)) {
+            if (!$user || !Hash::check(
+                $credentials['password'],
+                $user->password
+            )) {
                 return response()->json([
                     'message' => 'Invalid email or password.',
                 ], 401);
@@ -34,14 +35,16 @@ class AuthenticationController extends Controller
                 'message' => 'Login successful',
                 'token' => $token,
                 'token_type' => 'Bearer',
-                'user' => $user,
+                'user' => $this->userData($user),
             ], 200);
-        } catch (\Exception $e) {
-            return response()->json([
-                'message' => $e->getMessage(),
-            ], 500);
+        } catch (Throwable $e) {
+            return $this->serverErrorResponse(
+                $e,
+                'Unable to log in. Please try again.'
+            );
         }
     }
+
     public function register(Request $request)
     {
         $data = $request->validate([
@@ -76,14 +79,34 @@ class AuthenticationController extends Controller
                 ],
             ], 201);
         } catch (Throwable $e) {
-            report($e);
-
-            return response()->json([
-                'success' => false,
-                'message' => 'Unable to register. Please try again.',
-            ], 500);
+            return $this->serverErrorResponse(
+                $e,
+                'Unable to register. Please try again.'
+            );
         }
     }
+
+    public function me(Request $request)
+    {
+        return response()->json(
+            $this->userData($request->user())
+        );
+    }
+
+    public function logout(Request $request)
+    {
+        try {
+            $request->user()?->currentAccessToken()?->delete();
+
+            return response()->noContent();
+        } catch (Throwable $e) {
+            return $this->serverErrorResponse(
+                $e,
+                'Unable to log out. Please try again.'
+            );
+        }
+    }
+
     private function userData(User $user): array
     {
         return [
@@ -96,35 +119,15 @@ class AuthenticationController extends Controller
         ];
     }
 
-    private function serverErrorResponse(Throwable $exception)
-    {
+    private function serverErrorResponse(
+        Throwable $exception,
+        string $message
+    ) {
         report($exception);
+
         return response()->json([
             'success' => false,
-            'message' => $exception->getMessage(),
+            'message' => $message,
         ], 500);
-    }
-
-    public function me(Request $request)
-    {
-        try {
-            return response()->json($request->user());
-        } catch (\Exception $e) {
-            return response()->json([
-                'message' => $e->getMessage(),
-            ], 500);
-        }
-    }
-
-    public function logout(Request $request)
-    {
-        try {
-            $request->user()?->currentAccessToken()?->delete();
-            return response()->noContent();
-        } catch (\Exception $e) {
-            return response()->json([
-                'message' => $e->getMessage(),
-            ], 500);
-        }
     }
 }
